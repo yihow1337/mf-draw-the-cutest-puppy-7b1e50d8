@@ -52,7 +52,7 @@ BG_MID = hexc("#9ab8a7")
 BG_LIGHT = hexc("#d6e4d2")
 BG_GLOW = hexc("#f6e7c6")
 
-FUR = hexc("#e6bf8c")
+FUR = hexc("#e5ba82")
 FUR_DARK = hexc("#a9743f")
 FUR_DEEP = hexc("#7d4e26")
 FUR_LIGHT = hexc("#fbe6c4")
@@ -448,17 +448,19 @@ def draw_blanket(rng):
                    int(np.clip(c[2], 0, 1) * 255))
             lt = np.clip(KNIT * 1.12, 0, 1)
             lrgb = (int(lt[0] * 255), int(lt[1] * 255), int(lt[2] * 255))
+            jx = rng.uniform(-4, 4)
+            jy = rng.uniform(-3, 3)
             for a, b in ((0.0, 0.5), (0.5, 1.0)):
-                p0 = (x + step * a, y)
-                p1 = (x + step * (a + 0.25), y + h)
-                p2 = (x + step * b, y)
-                d.line(bez(p0, p1, p2, 12), fill=rgb + (130,), width=int(u(6)))
-                d.line(bez((p0[0], p0[1] - 7), (p1[0], p1[1] - 7), (p2[0], p2[1] - 7), 12),
-                       fill=lrgb + (70,), width=int(u(4)))
+                p0 = (x + step * a + jx, y + jy)
+                p1 = (x + step * (a + 0.25) + jx, y + h + jy)
+                p2 = (x + step * b + jx, y + jy)
+                d.line(bez(p0, p1, p2, 12), fill=rgb + (88,), width=int(u(7)))
+                d.line(bez((p0[0], p0[1] - 8), (p1[0], p1[1] - 8), (p2[0], p2[1] - 8), 12),
+                       fill=lrgb + (52,), width=int(u(5)))
             x += step
         y += 46
         row += 1
-    stamp(B, lay, sigma=2.4, region=m)
+    stamp(B, lay, sigma=4.0, region=m)
 
     volume(B, m, r=40, amt_l=0.12, amt_s=0.34, lcol=hexc("#fff8ea"), scol=hexc("#ad8c69"),
            dist=26, occ=0.0)
@@ -492,6 +494,13 @@ def draw_body(C, rng):
     # chest is in shade below the head
     C.mul(np.clip(blurf(np.roll(head_mask(), int(u(26)), axis=0), u(34)) * 0.85, 0, 1) * body,
           hexc("#9a6b42"))
+
+    # a soft cream blaze down the chest, for something other than flat tan
+    blaze = blob([
+        ("e", 512, 836, 74, 92, 0),
+        ("e", 512, 776, 54, 48, 0),
+    ], smooth=22, soft=0.07)
+    C.add(blurf(blaze, u(20)) * body * 0.26, FUR_CREAM)
 
     def flow(px, py):
         return math.atan2(py - 700.0, (px - 512.0) * 0.5) + 0.25 * math.sin(py * 0.02)
@@ -693,7 +702,7 @@ def draw_face(L, rng):
         ("e", cx, 492, 36, 56, 0),
     ], smooth=20, soft=0.07)
     muzs = blurf(muz, u(14))
-    L.add(muzs * 0.26, FUR_CREAM)
+    L.add(muzs * 0.22, FUR_CREAM)
     volume(L, muz, r=22, amt_l=0.2, amt_s=0.0, lcol=FUR_TIP, scol=FUR_DARK, dist=14)
     # crease where the muzzle meets the cheeks
     L.mul(np.clip(blurf(muz, u(8)) - blurf(muz, u(26)), 0, 1) * 0.35, hexc("#b5814f"))
@@ -809,11 +818,11 @@ def draw_head(rng):
     left, right = ear_masks()
 
     H.put(hm, FUR)
-    volume(H, hm, r=58, amt_l=0.14, amt_s=0.52, lcol=FUR_LIGHT, scol=FUR_DEEP,
-           dist=40, occ=0.55, occ_r=92, ocol=FUR_DARK)
+    volume(H, hm, r=58, amt_l=0.14, amt_s=0.56, lcol=FUR_LIGHT, scol=FUR_DEEP,
+           dist=40, occ=0.62, occ_r=92, ocol=FUR_DARK)
     # forehead glow
     g = np.sqrt((XX - u(420)) ** 2 + (YY - u(320)) ** 2) / u(300)
-    H.add(np.clip(1 - g, 0, 1) ** 2 * 0.14 * hm, FUR_LIGHT)
+    H.add(np.clip(1 - g, 0, 1) ** 2 * 0.10 * hm, FUR_LIGHT)
 
     def hflow(px, py):
         return math.atan2(py - 300.0, (px - 512.0) * 0.75) + 0.3 * math.sin(px * 0.013)
@@ -876,7 +885,7 @@ def draw_head(rng):
 def render():
     rng = random.Random(20261206)
     C = draw_background(rng)
-    draw_body(C, rng)
+    body = draw_body(C, rng)
     draw_scarf(C, rng)
 
     H, hull = draw_head(rng)
@@ -888,6 +897,8 @@ def render():
 
     B, bm = draw_blanket(rng)
     C.over(B)
+    # the blanket lies in the puppy's shadow where he leans into it
+    C.mul(blurf(body, u(34)) * bm * 0.13, SHADOW)
 
     draw_paw(C, 410, 886, 84, 68, -6, rng)
     draw_paw(C, 604, 896, 84, 68, 5, rng)
@@ -900,9 +911,9 @@ def render():
     img = np.clip(img + bloom * 0.10, 0, 1)
     img = np.clip((img - 0.5) * 1.06 + 0.5 + 0.008, 0, 1)
     g = img.mean(axis=2, keepdims=True)
-    img = np.clip(g + (img - g) * 1.16, 0, 1)
+    img = np.clip(g + (img - g) * 1.20, 0, 1)
     d = np.sqrt(((XX - u(512)) / u(640)) ** 2 + ((YY - u(512)) / u(640)) ** 2)
-    img *= (1 - np.clip(d - 0.55, 0, 1) ** 2 * 0.5)[..., None]
+    img *= (1 - np.clip(d - 0.56, 0, 1) ** 2 * 0.48)[..., None]
 
     out = Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB")
     # crop in slightly, framing the face a little above centre
